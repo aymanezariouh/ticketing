@@ -1,11 +1,14 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Schema as MongooseSchema, Types } from 'mongoose';
 import { Event } from '../../events/schemas/event.schema';
-import { TicketCategory } from '../../events/schemas/ticket-category.schema';
 
 @Schema({ timestamps: true })
 export class Reservation {
-  @Prop({ type: MongooseSchema.Types.ObjectId, ref: Event.name, required: true })
+  @Prop({
+    type: MongooseSchema.Types.ObjectId,
+    ref: Event.name,
+    required: true,
+  })
   event: Types.ObjectId;
 
   @Prop({ type: MongooseSchema.Types.ObjectId, required: true })

@@ -1,5 +1,13 @@
-import { IsNotEmpty, IsString, IsDateString } from 'class-validator';
-
+import {
+  IsNotEmpty,
+  IsString,
+  IsDateString,
+  IsArray,
+  ArrayMinSize,
+  ValidateNested,
+} from 'class-validator';
+import { TicketCategoryDto } from './TicketCategoryDto';
+import { Type } from 'class-transformer';
 export class CreateEventDto {
   @IsString()
   @IsNotEmpty()
@@ -11,4 +19,10 @@ export class CreateEventDto {
   @IsString()
   @IsNotEmpty()
   venue: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => TicketCategoryDto)
+  categories: TicketCategoryDto[];
 }

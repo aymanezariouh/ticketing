@@ -1,7 +1,16 @@
-import { Body, Controller, Delete, Get, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+} from '@nestjs/common';
 import { EventsService } from './events.service';
 import { CreateEventDto } from './dto/CreateEventDto';
 import { ObjectIdPipe } from '../pipes/object-id.pipe';
+import { UpdateEventDto } from './dto/UpdateEventDto';
 @Controller('events')
 export class EventsController {
   constructor(private readonly eventsService: EventsService) {}
@@ -23,7 +32,15 @@ export class EventsController {
   }
 
   @Delete(':id')
-  deleteEvent(@Param('id', ObjectIdPipe) id: string) {
+  DeleteEv(@Param('id', ObjectIdPipe) id: string) {
     return this.eventsService.deleteEvent(id);
+  }
+
+  @Patch(':id')
+  updateEv(
+    @Param('id', ObjectIdPipe) id: string,
+    @Body() bodyData: UpdateEventDto,
+  ) {
+    return this.eventsService.updateEvents(id, bodyData);
   }
 }

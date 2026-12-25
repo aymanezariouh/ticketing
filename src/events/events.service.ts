@@ -4,6 +4,7 @@ import { Event } from './schemas/event.schema';
 import { Model } from 'mongoose';
 import { CreateEventDto } from './dto/CreateEventDto';
 import { NotFoundException } from '@nestjs/common';
+import { UpdateEventDto } from './dto/UpdateEventDto';
 @Injectable()
 export class EventsService {
   constructor(
@@ -30,5 +31,17 @@ export class EventsService {
       throw new NotFoundException('event not found');
     }
     return searchedEvent;
+  }
+  async updateEvents(id: string, changes: UpdateEventDto): Promise<Event> {
+    const event = await this.eventModel
+      .findByIdAndUpdate(id, changes, {
+        returnDocument: 'after',
+        runValidators: true,
+      })
+      .exec();
+    if (!event) {
+      throw new NotFoundException('Event not found!');
+    }
+    return event;
   }
 }

@@ -14,4 +14,4 @@ The project is tracked in the existing [TIC board](https://aymanzariouh.atlassia
 | [TIC-9](https://aymanzariouh.atlassian.net/browse/TIC-9) | Seed and documentation |
 | [TIC-10](https://aymanzariouh.atlassian.net/browse/TIC-10) | Unit and HTTP tests |
 
-The backend work is delivered in the GitHub review branch `codex/finish-ticketing`.
+The backend work is delivered in the GitHub review branch `feature/ticketing-backend`.

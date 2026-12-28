@@ -8,7 +8,7 @@ export class TicketCategory {
   @Prop({ required: true, trim: true })
   name: string;
 
-  @Prop({ required: true, min: 0 })
+  @Prop({ required: true, min: 0.01 })
   price: number;
 
   @Prop({ required: true, min: 0 })

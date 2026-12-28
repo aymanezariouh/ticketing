@@ -6,23 +6,23 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { EventsService } from './events.service';
 import { CreateEventDto } from './dto/CreateEventDto';
 import { ObjectIdPipe } from '../pipes/object-id.pipe';
 import { UpdateEventDto } from './dto/UpdateEventDto';
+import { ListEventDto } from './dto/ListEventDto';
 @Controller('events')
 export class EventsController {
   constructor(private readonly eventsService: EventsService) {}
 
   @Get()
-  getevents() {
-    console.log('khdam');
-    return this.eventsService.findAll();
+  getevents(@Query() pagesQ: ListEventDto) {
+    return this.eventsService.findAll(pagesQ);
   }
   @Post()
   Create(@Body() eventData: CreateEventDto) {
-    console.log('tcrea');
     return this.eventsService.createEvent(eventData);
   }
 

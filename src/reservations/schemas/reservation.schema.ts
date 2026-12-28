@@ -23,7 +23,7 @@ export class Reservation {
   @Prop({ required: true, min: 1 })
   quantity: number;
 
-  @Prop({ enum: ['pending', 'confirmed', 'cancelled'], default: 'pending' })
+  @Prop({ enum: ['confirmed', 'cancelled'], default: 'confirmed' })
   status: string;
 }
 

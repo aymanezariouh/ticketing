@@ -96,4 +96,41 @@ databaseTests('Authentication HTTP and MongoDB', () => {
     await expect(new JwtService({ secret: randomBytes(32).toString('hex') }).verifyAsync(token))
       .rejects.toThrow();
   });
+
+  it('logs in with 200 and returns only a signed access token with minimal claims', async () => {
+    const registered = await request(app.getHttpServer()).post('/auth/register').send(registration).expect(201);
+    const response = await request(app.getHttpServer()).post('/auth/login').send(registration).expect(200);
+    expect(response.body).toEqual({ access_token: expect.any(String) });
+    const payload = await app.get(JwtService).verifyAsync<{ sub: string; role: string; iat: number; exp: number }>(response.body.access_token);
+    expect(payload).toEqual({ sub: registered.body.id, role: 'user', iat: expect.any(Number), exp: expect.any(Number) });
+    expect(payload.exp - payload.iat).toBe(tokenLifetime);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(password);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('$argon2');
+    expect(JSON.stringify(log.mock.calls)).not.toContain(response.body.access_token);
+  });
+
+  it('returns the same generic 401 for a wrong password and an unknown email', async () => {
+    await request(app.getHttpServer()).post('/auth/register').send(registration).expect(201);
+    const wrongPassword = await request(app.getHttpServer()).post('/auth/login')
+      .send({ email: 'user@example.com', password: randomBytes(24).toString('hex') }).expect(401);
+    const unknown = await request(app.getHttpServer()).post('/auth/login')
+      .send({ email: 'unknown@example.com', password }).expect(401);
+    expect(wrongPassword.body).toEqual(unknown.body);
+    expect(unknown.body.message).toBe('Invalid email or password');
+    expect(unknown.body).not.toHaveProperty('access_token');
+    expect(JSON.stringify(log.mock.calls)).not.toContain(password);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('$argon2');
+  });
+
+  it.each([{}, { email: 'bad', password }, { email: 'user@example.com' },
+    { email: 'user@example.com', password: 12345678 }, { ...registration, role: 'admin' },
+  ])('rejects invalid login data before querying credentials (case %#)', async (body) => {
+    const lookup = jest.spyOn(users, 'findByEmailForLogin');
+    try {
+      await request(app.getHttpServer()).post('/auth/login').send(body).expect(400);
+      expect(lookup).not.toHaveBeenCalled();
+    } finally {
+      lookup.mockRestore();
+    }
+  });
 });

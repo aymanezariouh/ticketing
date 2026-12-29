@@ -80,6 +80,16 @@ AuthService hashes the password using Argon2id and explicitly creates a standard
 Success returns 201 with `{ id, email, role }`; a duplicate email returns 409.
 No password or hash is returned or logged. Argon2 uses a random salt for each hash.
 
+## Login and JWT
+
+POST /auth/login validates the same email and password formats. AuthService loads the hash,
+compares it with Argon2, and returns the same 401 message for unknown emails and wrong
+passwords. A randomly generated dummy hash lets unknown emails also perform a comparison.
+Success returns 200 with `{ access_token }`. JwtModule is configured through ConfigService
+and signs HS256 tokens containing only sub (the user ID), role, iat and exp.
+JWT_EXPIRES_IN is numeric seconds, avoiding the ambiguity of unitless JWT duration strings.
+A JWT is signed, not encrypted: do not put private data in its payload.
+
 References: [Nest configuration](https://docs.nestjs.com/application/configuration.md),
 [Nest JWT](https://github.com/nestjs/jwt), [Nest Passport](https://github.com/nestjs/passport),
 [Passport JWT](https://www.passportjs.org/packages/passport-jwt/).

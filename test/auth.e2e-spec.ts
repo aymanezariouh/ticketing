@@ -1,4 +1,6 @@
 import { INestApplication, Logger, ValidationPipe } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
 import { getModelToken, MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
@@ -20,11 +22,21 @@ databaseTests('Authentication HTTP and MongoDB', () => {
   const password = randomBytes(24).toString('base64url');
   const dbName = `ticketing_auth_test_${randomBytes(8).toString('hex')}`;
   const registration = { email: ' User@Example.COM ', password };
+  const secret = randomBytes(32).toString('hex');
+  const tokenLifetime = 120;
   const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      imports: [MongooseModule.forRoot(process.env.TEST_MONGODB_URI!, { dbName }), AuthModule],
+      imports: [
+        ConfigModule.forRoot({
+          isGlobal: true,
+          ignoreEnvFile: true,
+          load: [() => ({ JWT_SECRET: secret, JWT_EXPIRES_IN: tokenLifetime })],
+        }),
+        MongooseModule.forRoot(process.env.TEST_MONGODB_URI!, { dbName }),
+        AuthModule,
+      ],
     }).compile();
     app = module.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }));
@@ -74,5 +86,14 @@ databaseTests('Authentication HTTP and MongoDB', () => {
     expect(JSON.stringify(response.body)).not.toContain(password);
     expect(JSON.stringify(log.mock.calls)).not.toContain(password);
     expect(JSON.stringify(log.mock.calls)).not.toContain('$argon2');
+  });
+
+  it('configures JWT signing with the injected secret and expiration in seconds', async () => {
+    const jwt = app.get(JwtService);
+    const token = await jwt.signAsync({ sub: '650000000000000000000001', role: 'user' });
+    const payload = await new JwtService({ secret }).verifyAsync<{ sub: string; iat: number; exp: number }>(token);
+    expect(payload.exp - payload.iat).toBe(tokenLifetime);
+    await expect(new JwtService({ secret: randomBytes(32).toString('hex') }).verifyAsync(token))
+      .rejects.toThrow();
   });
 });

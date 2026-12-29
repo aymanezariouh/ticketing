@@ -1,0 +1,78 @@
+import { INestApplication, Logger, ValidationPipe } from '@nestjs/common';
+import { getModelToken, MongooseModule } from '@nestjs/mongoose';
+import { Test } from '@nestjs/testing';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { Model } from 'mongoose';
+import { randomBytes } from 'node:crypto';
+import { verify } from 'argon2';
+import request from 'supertest';
+import { AuthModule } from '../src/auth/auth.module';
+import { RequestLoggingInterceptor } from '../src/interceptors/request-logging.interceptor';
+import { User } from '../src/users/schemas/user.schema';
+import { UsersService } from '../src/users/users.service';
+
+const databaseTests = process.env.TEST_MONGODB_URI ? describe : describe.skip;
+
+databaseTests('Authentication HTTP and MongoDB', () => {
+  let app: INestApplication;
+  let model: Model<User>;
+  let users: UsersService;
+  const password = randomBytes(24).toString('base64url');
+  const dbName = `ticketing_auth_test_${randomBytes(8).toString('hex')}`;
+  const registration = { email: ' User@Example.COM ', password };
+  const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      imports: [MongooseModule.forRoot(process.env.TEST_MONGODB_URI!, { dbName }), AuthModule],
+    }).compile();
+    app = module.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }));
+    app.useGlobalInterceptors(new RequestLoggingInterceptor());
+    await app.init();
+    model = app.get<Model<User>>(getModelToken(User.name));
+    users = app.get(UsersService);
+  }, 30000);
+
+  beforeEach(async () => { await model.deleteMany({}); log.mockClear(); });
+
+  afterAll(async () => {
+    if (model) await model.db.dropDatabase();
+    if (app) await app.close();
+    log.mockRestore();
+  });
+
+  it('registers with 201, stores a hash, and omits credentials from responses and logs', async () => {
+    const response = await request(app.getHttpServer()).post('/auth/register').send(registration).expect(201);
+    expect(response.body).toEqual({ id: expect.any(String), email: 'user@example.com', role: 'user' });
+    const saved = await users.findByEmailForLogin('user@example.com');
+    expect(saved?.passwordHash).toMatch(/^\$argon2id\$/);
+    expect(await verify(saved!.passwordHash, password)).toBe(true);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(password);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(saved!.passwordHash);
+  });
+
+  it.each([
+    {}, { email: 'invalid', password }, { email: 'user@example.com', password: 'short' },
+    { email: 'user@example.com', password: 'x'.repeat(129) },
+    { email: null, password }, { email: ['user@example.com'], password },
+    { email: 'user@example.com', password: null },
+    { ...registration, role: 'admin' },
+  ])('rejects invalid registration or an injected role with 400 (case %#)', async (body) => {
+    const response = await request(app.getHttpServer()).post('/auth/register').send(body).expect(400);
+    expect(await model.countDocuments()).toBe(0);
+    expect(JSON.stringify(response.body)).not.toContain(password);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(password);
+  });
+
+  it('returns a controlled 409 for an email duplicate after normalization', async () => {
+    await request(app.getHttpServer()).post('/auth/register').send(registration).expect(201);
+    const response = await request(app.getHttpServer()).post('/auth/register')
+      .send({ email: 'USER@example.com', password }).expect(409);
+    expect(response.body.message).toBe('Email is already registered');
+    expect(await model.countDocuments()).toBe(1);
+    expect(JSON.stringify(response.body)).not.toContain(password);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(password);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('$argon2');
+  });
+});

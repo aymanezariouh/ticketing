@@ -71,6 +71,15 @@ The database integration suite requires TEST_MONGODB_URI, independently of the a
 database. It creates a random database named ticketing_auth_test_* and drops only that database.
 Without TEST_MONGODB_URI, those tests are explicitly skipped; unit and mocked HTTP tests still run.
 
+## Registration
+
+POST /auth/register accepts only email and password. Passwords must contain 8 to 128
+characters and are never trimmed or lowercased. The email is trimmed and lowercased.
+The existing global ValidationPipe rejects extra fields, including role, with 400.
+AuthService hashes the password using Argon2id and explicitly creates a standard user.
+Success returns 201 with `{ id, email, role }`; a duplicate email returns 409.
+No password or hash is returned or logged. Argon2 uses a random salt for each hash.
+
 References: [Nest configuration](https://docs.nestjs.com/application/configuration.md),
 [Nest JWT](https://github.com/nestjs/jwt), [Nest Passport](https://github.com/nestjs/passport),
 [Passport JWT](https://www.passportjs.org/packages/passport-jwt/).

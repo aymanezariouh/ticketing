@@ -8,6 +8,8 @@ import { Model } from 'mongoose';
 import { randomBytes } from 'node:crypto';
 import { verify } from 'argon2';
 import request from 'supertest';
+import passport from 'passport';
+import { Express, Request, Response } from 'express';
 import { AuthModule } from '../src/auth/auth.module';
 import { RequestLoggingInterceptor } from '../src/interceptors/request-logging.interceptor';
 import { User } from '../src/users/schemas/user.schema';
@@ -41,6 +43,10 @@ databaseTests('Authentication HTTP and MongoDB', () => {
     app = module.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }));
     app.useGlobalInterceptors(new RequestLoggingInterceptor());
+    // Test-only invocation of the strategy: no production guard or protected route is added.
+    const server = app.getHttpAdapter().getInstance<Express>();
+    server.get('/__test/identity', passport.authenticate('jwt', { session: false }),
+      (req: Request, res: Response) => res.json(req.user));
     await app.init();
     model = app.get<Model<User>>(getModelToken(User.name));
     users = app.get(UsersService);
@@ -132,5 +138,56 @@ databaseTests('Authentication HTTP and MongoDB', () => {
     } finally {
       lookup.mockRestore();
     }
+  });
+
+  it('lets Passport populate request.user with the current safe database identity', async () => {
+    const registered = await request(app.getHttpServer()).post('/auth/register').send(registration).expect(201);
+    const login = await request(app.getHttpServer()).post('/auth/login').send(registration).expect(200);
+    const response = await request(app.getHttpServer()).get('/__test/identity?role=admin')
+      .set('Authorization', `Bearer ${login.body.access_token}`).expect(200);
+    expect(response.body).toEqual({ id: registered.body.id, email: 'user@example.com', role: 'user' });
+    expect(response.body).not.toHaveProperty('passwordHash');
+
+    await model.updateOne({ _id: registered.body.id }, { $set: { role: 'admin' } });
+    const updated = await request(app.getHttpServer()).get('/__test/identity')
+      .set('Authorization', `Bearer ${login.body.access_token}`).expect(200);
+    expect(updated.body.role).toBe('admin');
+  });
+
+  it('rejects absent, malformed, expired, incorrectly signed and unsupported-algorithm tokens', async () => {
+    const registered = await request(app.getHttpServer()).post('/auth/register').send(registration).expect(201);
+    const jwt = app.get(JwtService);
+    const claims = { sub: registered.body.id, role: 'user' };
+    const expired = await jwt.signAsync(claims, { expiresIn: -1 });
+    const wrongKey = await new JwtService({ secret: randomBytes(32).toString('hex') })
+      .signAsync(claims, { expiresIn: tokenLifetime });
+    const wrongAlgorithm = await jwt.signAsync(claims, { algorithm: 'HS384' });
+    await request(app.getHttpServer()).get('/__test/identity').expect(401);
+    for (const token of ['malformed', expired, wrongKey, wrongAlgorithm]) {
+      await request(app.getHttpServer()).get('/__test/identity')
+        .set('Authorization', `Bearer ${token}`).expect(401);
+    }
+    const valid = await jwt.signAsync(claims);
+    await request(app.getHttpServer()).get(`/__test/identity?token=${valid}`).expect(401);
+    await request(app.getHttpServer()).get('/__test/identity').set('Authorization', `Basic ${valid}`).expect(401);
+  });
+
+  it('rejects missing or malformed subjects, missing expiration and deleted accounts', async () => {
+    const registered = await request(app.getHttpServer()).post('/auth/register').send(registration).expect(201);
+    const jwt = app.get(JwtService);
+    const tokens = [
+      await jwt.signAsync({ role: 'user' }),
+      await jwt.signAsync({ sub: { id: registered.body.id } }),
+      await jwt.signAsync({ sub: 'invalid' }),
+      await new JwtService({ secret }).signAsync({ sub: registered.body.id }),
+    ];
+    for (const token of tokens) {
+      await request(app.getHttpServer()).get('/__test/identity')
+        .set('Authorization', `Bearer ${token}`).expect(401);
+    }
+    const valid = await jwt.signAsync({ sub: registered.body.id, role: 'user' });
+    await model.deleteOne({ _id: registered.body.id });
+    await request(app.getHttpServer()).get('/__test/identity')
+      .set('Authorization', `Bearer ${valid}`).expect(401);
   });
 });

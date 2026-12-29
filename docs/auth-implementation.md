@@ -90,6 +90,34 @@ and signs HS256 tokens containing only sub (the user ID), role, iat and exp.
 JWT_EXPIRES_IN is numeric seconds, avoiding the ambiguity of unitless JWT duration strings.
 A JWT is signed, not encrypted: do not put private data in its payload.
 
+## Passport strategy (TIC-16 remains partial)
+
+AuthModule registers PassportModule and JwtStrategy as a provider. The strategy extracts
+only an Authorization Bearer token and accepts HS256 with the configured signing secret.
+Passport checks signature and expiration before calling validate. validate requires a subject
+and expiration, then loads the existing user by ID and returns `{ id, email, role }`.
+The role comes from the current database record, so changed roles do not rely on stale claims.
+Missing accounts and malformed subjects are rejected. A valid result becomes request.user
+when Passport authentication is invoked. Body or query fields cannot replace that identity.
+
+The HTTP test installs a test-only Passport middleware endpoint before Nest's fallback
+handler to verify request.user and valid/invalid tokens. That endpoint is not part of the app.
+No production JwtAuthGuard, RolesGuard, Roles decorator or route protection was added.
+
+The remaining Day 2 work is the guard portion of TIC-16, event permissions (TIC-17),
+CORS (TIC-20) and the global exception filter (TIC-21). Reservation ownership, refresh
+tokens, rate limiting, Swagger and the remaining Day 3/4 backlog are outside this delivery.
+
+## Authentication flow to explain during evaluation
+
+1. The global ValidationPipe validates registration and refuses unexpected fields.
+2. AuthService hashes the password; UsersService inserts a standard user with a unique email.
+3. Login loads the hash explicitly and compares the supplied password using Argon2.
+4. JwtService signs sub and role and adds issued-at and expiration times.
+5. A client sends the token as Authorization: Bearer <token>.
+6. When invoked, Passport extracts and verifies it, then JwtStrategy loads the user.
+7. Passport sets request.user to the safe identity. A future guard will invoke this on real routes.
+
 References: [Nest configuration](https://docs.nestjs.com/application/configuration.md),
 [Nest JWT](https://github.com/nestjs/jwt), [Nest Passport](https://github.com/nestjs/passport),
 [Passport JWT](https://www.passportjs.org/packages/passport-jwt/).

@@ -19,6 +19,9 @@ services:
       MONGODB_URI: mongodb://mongo:27017/event_reservations
       PORT: 3000
       NODE_ENV: production
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in backend/.env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:?Set JWT_EXPIRES_IN in backend/.env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
     ports:
       - "3000:3000"
     depends_on:

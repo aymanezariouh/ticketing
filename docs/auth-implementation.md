@@ -53,6 +53,24 @@ CORS_ORIGINS is prepared for later use; this delivery does not enable CORS.
 Compose forwards the authentication configuration to the API container.
 Never commit `.env`, passwords, signing secrets or access tokens.
 
+## Users and local accounts
+
+UsersModule owns MongoDB access. UsersService returns only `{ id, email, role }` for
+ordinary operations; credential lookup explicitly selects passwordHash for AuthService.
+The schema also strips passwordHash when a credential document is serialized.
+A unique index on the trimmed, lowercase email handles concurrent registrations.
+Module initialization waits for that index. Duplicate writes become a controlled 409.
+
+For reproducible local accounts, put the six SEED_* variables from `.env.example` in
+your ignored `.env`, then run `npm run seed:users`. Supply three distinct valid emails
+and passwords of 8 to 128 characters. This creates two users and one admin, keeps
+existing matching accounts and passwords, and refuses to change an existing account's role.
+No public role assignment endpoint exists. Seeding is an explicit local administrator action.
+
+The database integration suite requires TEST_MONGODB_URI, independently of the application
+database. It creates a random database named ticketing_auth_test_* and drops only that database.
+Without TEST_MONGODB_URI, those tests are explicitly skipped; unit and mocked HTTP tests still run.
+
 References: [Nest configuration](https://docs.nestjs.com/application/configuration.md),
 [Nest JWT](https://github.com/nestjs/jwt), [Nest Passport](https://github.com/nestjs/passport),
 [Passport JWT](https://www.passportjs.org/packages/passport-jwt/).

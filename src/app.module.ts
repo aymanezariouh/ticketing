@@ -7,6 +7,7 @@ import { AppService } from './app.service';
 import { EventsModule } from './events/events.module';
 import { ReservationsModule } from './reservations/reservations.module';
 import { validateEnvironment } from './config/validate-environment';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { validateEnvironment } from './config/validate-environment';
     }),
     EventsModule,
     ReservationsModule,
+    UsersModule,
   ],
   controllers: [AppController],
   providers: [AppService],

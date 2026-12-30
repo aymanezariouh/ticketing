@@ -2,21 +2,21 @@
 import {
   IsNotEmpty,
   IsString,
-  ValidateIf,
+  IsOptional,
   IsDateString,
 } from 'class-validator';
 
 export class UpdateEventDto {
-  @ValidateIf((_, value) => value !== undefined)
+  @IsOptional()
   @IsNotEmpty()
   @IsString()
   title?: string;
 
-  @ValidateIf((_, value) => value !== undefined)
+  @IsOptional()
   @IsDateString()
   date?: string;
 
-  @ValidateIf((_, value) => value !== undefined)
+  @IsOptional()
   @IsNotEmpty()
   @IsString()
   venue?: string;
